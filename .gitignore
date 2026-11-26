@@ -17,3 +17,6 @@ data/raw/cv_offres/*.csv
 # Système
 .DS_Store
 Thumbs.db
+
+# outil Claude Code (local, hors livrable)
+.claude/

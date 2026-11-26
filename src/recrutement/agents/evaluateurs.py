@@ -4,25 +4,29 @@ Agents ÉVALUATEURS : chacun note le candidat sur UN critère, à partir de ses 
 ┌──────────────────────┬─────────────────────────────────────────────┬───────────────────────────────────┐
 │ Agent                │ Ce qu'il observe (extrait du texte)         │ Comment il note                   │
 ├──────────────────────┼─────────────────────────────────────────────┼───────────────────────────────────┤
-│ Compétences techn.   │ compétences de l'offre retrouvées dans le CV│ régression logistique apprise     │
-│ Expérience           │ années détectées / années exigées           │ régression logistique apprise     │
-│ Formation            │ diplôme détecté / diplôme exigé             │ régression logistique apprise     │
-│ Soft skills          │ savoir-être demandés retrouvés dans le CV   │ régression logistique apprise     │
-│ Adéquation au poste  │ similarités TF-IDF, LSA, embeddings         │ régression logistique apprise     │
+│ Compétences techn.   │ compétences de l'offre retrouvées dans le CV│ couverture lissée                 │
+│ Expérience           │ années détectées / années exigées           │ barème sur le ratio d'années      │
+│ Formation            │ diplôme détecté / diplôme exigé             │ barème sur l'écart de niveau      │
+│ Soft skills          │ savoir-être demandés retrouvés dans le CV   │ couverture lissée                 │
+│ Adéquation au poste  │ similarités TF-IDF, LSA, embeddings         │ percentile parmi les CV du Train  │
 │ Prédictif (ML)       │ toutes les variables                        │ meilleur modèle de l'étape 3      │
 └──────────────────────┴─────────────────────────────────────────────┴───────────────────────────────────┘
 
-Chaque expert apprend sur le Train :  note = 100 · P(candidature au moins « potentielle » | ses variables).
-Ses poids internes sont donc APPRIS sur les données, et non fixés à la main.
+Pourquoi des barèmes et non une régression logistique par agent ?
+Une première version faisait apprendre à chaque expert  P(adéquat | ses variables). Or, dans ces données,
+le diplôme et les soft skills n'ont aucun lien avec l'étiquette (Kruskal-Wallis, p > 0.3) : la régression
+retombait sur le taux de base et donnait ~50/100 à TOUS les candidats (écart-type < 2 points), parfois avec
+des signes absurdes (plus de diplôme -> note plus basse). Un expert doit noter CE QUE SON CRITÈRE MESURE ;
+le poids prédictif de chaque critère est porté par l'AHP, et la mémoire des décisions passées par l'agent ML.
+
+La CONFIANCE d'un expert mesure l'information dont il dispose (l'offre fixe-t-elle une exigence ? le CV
+contient-il l'élément ?), et non la distance de sa note à 50.
 """
 import json
 
 import numpy as np
 import pandas as pd
 from sklearn.base import clone
-from sklearn.linear_model import LogisticRegression
-from sklearn.pipeline import make_pipeline
-from sklearn.preprocessing import StandardScaler
 
 from .. import config as C
 from ..lexiques import DEGREE_NAMES
@@ -36,28 +40,89 @@ def _verdict(note: float) -> str:
             else "réservé" if note >= 35 else "défavorable")
 
 
+def _lissee(n_trouves, n_demandes, a_priori: float = 1.0) -> np.ndarray:
+    """Couverture lissée vers 50 % : 1 compétence sur 1 -> 75, 5 sur 5 -> 92, rien de demandé -> 50."""
+    n_trouves, n_demandes = np.asarray(n_trouves, float), np.asarray(n_demandes, float)
+    return 100 * (n_trouves + 0.5 * a_priori) / (n_demandes + a_priori)
+
+
+def _note_experience(annees, ratio, exigence_connue) -> np.ndarray:
+    annees, ratio, connue = (np.asarray(v, float) for v in (annees, ratio, exigence_connue))
+    # exigence connue : 80 points au ratio 1 (exigence tout juste atteinte), 100 points à 1,5 fois l'exigence
+    exige = np.where(ratio < 1, 80 * ratio, 80 + 20 * np.minimum((ratio - 1) / 0.5, 1))
+    exige = np.where(annees > 0, exige, 25)          # rien détecté : extraction possiblement ratée -> prudence
+    libre = np.where(annees > 0, 50 + 30 * np.minimum(annees, 10) / 10, 50)  # pas d'exigence : 50 à 80
+    return np.where(connue > 0, exige, libre)
+
+
+def _note_formation(diplome, ecart, exigence_connue) -> np.ndarray:
+    dc, e, connue = (np.asarray(v, float) for v in (diplome, ecart, exigence_connue))
+    exige = np.where(e >= 0, 80 + 10 * np.minimum(e, 2), np.maximum(10, 60 + 25 * e))
+    exige = np.where(dc > 0, exige, 35)               # exigence connue mais aucun diplôme détecté
+    libre = np.where(dc > 0, 45 + 8 * dc, 50)         # pas d'exigence : un diplôme plus élevé reste un atout
+    return np.where(connue > 0, exige, libre)
+
+
 class AgentExpert(Agent):
+    VARIABLES_EN_PLUS = {"score_technique": ["n_hard_offre"], "score_soft_skills": ["n_soft_offre"]}
+    REGLES = {
+        "score_technique": "couverture lissée des compétences demandées",
+        "score_experience": "barème : 80 pts à l'exigence atteinte, 100 pts à 1,5 fois l'exigence",
+        "score_formation": "barème : 80 pts au niveau exigé, +10 par niveau au-dessus, −25 par niveau en dessous",
+        "score_soft_skills": "couverture lissée des savoir-être demandés",
+        "score_adequation": "percentile de la similarité CV / offre parmi les paires du Train",
+    }
+
     def __init__(self, critere: str):
         self.critere = critere
         self.nom = C.CRITERIA_LABELS[critere]
-        self.variables = C.AGENT_FEATURES[critere]
+        self.variables = C.AGENT_FEATURES[critere] + self.VARIABLES_EN_PLUS.get(critere, [])
+        self.regle = self.REGLES[critere]
 
-    def fit(self, feats: pd.DataFrame, y: pd.Series) -> "AgentExpert":
-        self.modele = make_pipeline(StandardScaler(), LogisticRegression(max_iter=2000, random_state=C.RANDOM_STATE))
-        self.modele.fit(feats[self.variables], (y >= 1).astype(int))
-        coefs = self.modele[-1].coef_[0]
-        self.poids_appris = {v: round(float(abs(b) / np.abs(coefs).sum()), 3) for v, b in zip(self.variables, coefs)}
-        self.coefs = dict(zip(self.variables, coefs))
+    def fit(self, feats: pd.DataFrame, y: pd.Series | None = None) -> "AgentExpert":
+        """Seul l'agent Adéquation apprend : la distribution des similarités sur le Train (sa référence)."""
+        if self.critere == "score_adequation":
+            sims = feats[self.variables].astype(float)
+            self.moyenne_, self.ecart_ = sims.mean(), sims.std().replace(0, 1)
+            self.reference_ = np.sort(self._similarite(feats))
         return self
 
+    def _similarite(self, feats: pd.DataFrame) -> np.ndarray:
+        """Moyenne des trois similarités standardisées (chaque mesure compte autant)."""
+        return ((feats[self.variables].astype(float) - self.moyenne_) / self.ecart_).mean(axis=1).to_numpy()
+
     def noter(self, feats: pd.DataFrame) -> np.ndarray:
-        return 100 * self.modele.predict_proba(feats[self.variables])[:, 1]
+        f, c = feats, self.critere
+        if c == "score_technique":
+            return _lissee(f["n_hard_communs"], f["n_hard_offre"])
+        if c == "score_soft_skills":
+            return _lissee(f["n_soft_communs"], f["n_soft_offre"])
+        if c == "score_experience":
+            return _note_experience(f["annees_cv"], f["ratio_annees"], f["exigence_annees_connue"])
+        if c == "score_formation":
+            return _note_formation(f["diplome_cv"], f["ecart_diplome"], f["exigence_diplome_connue"])
+        # adéquation : rang parmi les paires du Train, borné à [1, 99] (pas de 0 ni de 100 « absolus »)
+        rang = np.searchsorted(self.reference_, self._similarite(f), side="right") / len(self.reference_)
+        return np.clip(100 * rang, 1, 99)
+
+    def confiance_info(self, f: pd.Series, note: float) -> float:
+        """Part d'information disponible pour juger (0 à 1)."""
+        c = self.critere
+        if c == "score_technique":
+            return round(min(1.0, f["n_hard_offre"] / 5) if f["n_hard_offre"] else 0.2, 3)
+        if c == "score_soft_skills":
+            return round(min(1.0, f["n_soft_offre"] / 3) if f["n_soft_offre"] else 0.2, 3)
+        if c in ("score_experience", "score_formation"):
+            exige, present = ((f["exigence_annees_connue"], f["annees_cv"] > 0) if c == "score_experience"
+                              else (f["exigence_diplome_connue"], f["diplome_cv"] > 0))
+            return {2: 0.9, 1: 0.5, 0: 0.2}[int(bool(exige)) + int(bool(present))]
+        return round(0.5 + 0.5 * abs(note / 50 - 1), 3)   # adéquation : avis tranché loin de la médiane
 
     def evaluer(self, feats: pd.DataFrame, details: dict) -> Avis:
-        p = float(self.modele.predict_proba(feats[self.variables])[0, 1])
-        note = 100 * p
-        forts, faibles, texte = self._arguments(feats.iloc[0], details)
-        return Avis(self.nom, self.critere, round(note, 1), self.confiance(p), forts, faibles,
+        note = float(self.noter(feats)[0])
+        f = feats.iloc[0]
+        forts, faibles, texte = self._arguments(f, details)
+        return Avis(self.nom, self.critere, round(note, 1), self.confiance_info(f, note), forts, faibles,
                     f"Avis {_verdict(note)} ({note:.0f}/100). {texte}".strip())
 
     # arguments propres à chaque critère, lisibles par un recruteur

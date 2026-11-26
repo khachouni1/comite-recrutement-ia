@@ -34,17 +34,35 @@ LAB = C.CRITERIA_LABELS
 
 # ----------------------------------------------------------------- 1. AHP + apprentissage
 comite = Coordinateur(reps).fit(f_tr, train["y"])
+
+# Place de l'avis prédictif dans la matrice AHP : choisie sur la VALIDATION (AUC du score TOPSIS).
+# Les notes des agents ne dépendent pas des poids : seul le score agrégé change d'un candidat à l'autre.
+print("\n0) Choix sur la Validation de l'importance p de l'avis prédictif dans la matrice AHP")
+notes_va = comite.notes(f_va)
+choix_p = []
+for p in C.AHP_P_CANDIDATS:
+    comite.regler_ahp(C.ahp_matrix(p))
+    auc_p = roc_auc_score(val["y"] >= 1, comite.score_global(notes_va))
+    choix_p.append({"p": p, "CR": round(comite.ahp.cr, 4), "poids_predictif": round(comite.poids["score_predictif"], 3),
+                    "AUC Val": round(auc_p, 4)})
+    print(f"   p = {p} | CR = {comite.ahp.cr:.3f} | poids de l'avis prédictif = {comite.poids['score_predictif']:.1%} "
+          f"| AUC Val = {auc_p:.3f}")
+p_retenu = max(choix_p, key=lambda r: r["AUC Val"])["p"]
+comite.regler_ahp(C.ahp_matrix(p_retenu))
+comite.p_ahp = p_retenu
+print(f"   -> p retenu = {p_retenu}")
 ahp = comite.ahp.summary()
 print("\n1) Poids AHP des critères (vecteur propre principal de la matrice de Saaty) :")
 for c, w in ahp["poids"].items():
     print(f"   {LAB[c]:24s} {w:6.1%}")
 print(f"   λmax = {ahp['lambda_max']} | CI = {ahp['CI']} | CR = {ahp['CR']} -> cohérent : {ahp['coherent']}")
 
-print("\n2) Agents : poids internes appris (Train) et pouvoir discriminant seul (Validation)")
+print("\n2) Agents : règle de notation, dispersion des notes et pouvoir discriminant seul (Validation)")
 for c, a in comite.evaluateurs.items():
-    auc = roc_auc_score(val["y"] >= 1, a.noter(f_va))
-    appris = getattr(a, "poids_appris", None) or f"{a.config['modele']} ({a.config['jeu_variables']})"
-    print(f"   {a.nom:24s} AUC Val = {auc:.3f} | {appris}")
+    notes_va = a.noter(f_va)
+    auc = roc_auc_score(val["y"] >= 1, notes_va)
+    regle = getattr(a, "regle", None) or f"{a.config['modele']} ({a.config['jeu_variables']})"
+    print(f"   {a.nom:24s} AUC Val = {auc:.3f} | écart-type des notes = {np.std(notes_va):5.1f} | {regle}")
 print(f"   Seuils de véto (5e percentile des candidats « adaptés » du Train) : "
       f"{ {LAB[c]: round(s, 1) for c, s in comite.seuils_veto.items()} }")
 
@@ -156,7 +174,7 @@ evaluation.to_csv(C.RESULTS_DIR / "04_evaluation_comite.csv", index=False)
 tab.to_csv(C.RESULTS_DIR / "04_decisions_vs_realite.csv")
 sens.to_csv(C.RESULTS_DIR / "04_sensibilite.csv", index=False)
 with open(C.RESULTS_DIR / "04_synthese.json", "w", encoding="utf-8") as f:
-    json.dump({"ahp": ahp, "calibrage": cal, "seuils_veto": comite.seuils_veto,
+    json.dump({"ahp": ahp, "ahp_p_retenu": p_retenu, "ahp_choix_validation": choix_p, "calibrage": cal, "seuils_veto": comite.seuils_veto,
                "contrefactuel_ecart_max": max(ecarts),
                "evaluation": evaluation.set_index("Méthode").round(4).to_dict(orient="index")},
               f, indent=2, ensure_ascii=False)

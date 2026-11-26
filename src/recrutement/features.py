@@ -33,7 +33,7 @@ def comparer(a_cv: dict, a_of: dict) -> dict:
         "couverture_hard": len(hard_c) / len(a_of["hard"]) if a_of["hard"] else 0.5,
         "n_hard_communs": len(hard_c), "n_hard_cv": len(a_cv["hard"]), "n_hard_offre": len(a_of["hard"]),
         "couverture_soft": len(soft_c) / len(a_of["soft"]) if a_of["soft"] else 0.5,
-        "n_soft_communs": len(soft_c), "n_soft_cv": len(a_cv["soft"]),
+        "n_soft_communs": len(soft_c), "n_soft_cv": len(a_cv["soft"]), "n_soft_offre": len(a_of["soft"]),
         "annees_cv": a_cv["annees"],
         "ratio_annees": min(a_cv["annees"] / req_annees, 2.0) if req_annees else 1.0,
         "exigence_annees_connue": int(req_annees is not None),

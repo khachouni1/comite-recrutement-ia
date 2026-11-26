@@ -44,8 +44,8 @@ FEATURES = sorted({f for fs in AGENT_FEATURES.values() for f in fs}) + ["longueu
 
 # --------------------------------------------------------------------------- MCDM
 # 5 critères notés par des agents experts explicables + 1 critère noté par l'agent prédictif (ML).
-# L'ajout du 6e critère a été décidé sur la VALIDATION : le comité à 6 critères (AUC 0.76) y dépasse
-# chacun de ses agents pris seul, y compris l'agent ML (0.74), et le comité à 5 critères (0.73).
+# L'ajout du 6e critère (avis prédictif) a été décidé sur la VALIDATION : sans lui, le comité ne s'appuie que sur
+# des critères explicables faiblement liés à l'étiquette (voir reports/resultats/04_synthese.json).
 CRITERIA = list(AGENT_FEATURES) + ["score_predictif"]
 CRITERIA_LABELS = {
     "score_technique": "Compétences techniques",
@@ -56,16 +56,26 @@ CRITERIA_LABELS = {
     "score_predictif": "Avis prédictif (ML)",
 }
 # Matrice de Saaty : AHP_MATRIX[i][j] = importance du critère i par rapport au critère j
-# Jugement du comité : Technique ≈ Adéquation ≈ Avis prédictif > Expérience > Soft skills > Formation
-AHP_MATRIX = [
-    #  Tech  Exp   Form  Soft  Adéq  Préd
-    [1,    2,    4,    3,    1,    1],     # Technique
-    [1/2,  1,    3,    2,    1/2,  1/2],   # Expérience
-    [1/4,  1/3,  1,    1/2,  1/4,  1/4],   # Formation
-    [1/3,  1/2,  2,    1,    1/3,  1/3],   # Soft skills
-    [1,    2,    4,    3,    1,    1],     # Adéquation
-    [1,    2,    4,    3,    1,    1],     # Avis prédictif
-]
+# Jugement du comité sur les 5 critères explicables : Technique ≈ Adéquation > Expérience > Soft skills > Formation.
+# La place de l'avis prédictif (ML) est le seul jugement réglé sur les données : p = importance de l'avis
+# prédictif par rapport à Technique et Adéquation (p = 1 : à égalité ; p = 3 : modérément plus important).
+# p est choisi sur la VALIDATION (script 04) parmi AHP_P_CANDIDATS, jamais sur le Test.
+def ahp_matrix(p: float = 1) -> list:
+    pe, ps, pf = min(9, 2 * p), min(9, 3 * p), min(9, 4 * p)   # Préd vs Expérience, Soft skills, Formation
+    return [
+        #  Tech   Exp     Form    Soft    Adéq   Préd
+        [1,     2,      4,      3,      1,     1 / p],    # Technique
+        [1 / 2, 1,      3,      2,      1 / 2, 1 / pe],   # Expérience
+        [1 / 4, 1 / 3,  1,      1 / 2,  1 / 4, 1 / pf],   # Formation
+        [1 / 3, 1 / 2,  2,      1,      1 / 3, 1 / ps],   # Soft skills
+        [1,     2,      4,      3,      1,     1 / p],    # Adéquation
+        [p,     pe,     pf,     ps,     p,     1],        # Avis prédictif
+    ]
+
+
+AHP_P_CANDIDATS = (1, 2, 3, 4, 5)
+AHP_P_DEFAUT = 1
+AHP_MATRIX = ahp_matrix(AHP_P_DEFAUT)
 
 VETO_CRITERIA = ["score_technique", "score_adequation"]  # critères éliminatoires
 VETO_QUANTILE = 0.05        # véto si note < 5e percentile des candidats « Good Fit » du Train

@@ -39,10 +39,15 @@ class Coordinateur:
         self.predictif = self.evaluateurs["score_predictif"]
         self.anomalies = AgentAnomalies()
         self.ethique = AgentEthique()
-        self.ahp = AHP(C.CRITERIA, C.AHP_MATRIX if matrice_ahp is None else matrice_ahp)
-        if not self.ahp.is_consistent:
-            raise ValueError(f"Jugements AHP incohérents (CR = {self.ahp.cr:.3f} ≥ 0.10).")
-        self.poids = self.ahp.weights
+        self.regler_ahp(C.AHP_MATRIX if matrice_ahp is None else matrice_ahp)
+
+    def regler_ahp(self, matrice) -> "Coordinateur":
+        """(Re)définit les poids des critères à partir d'une matrice de Saaty ; refuse une matrice incohérente."""
+        ahp = AHP(C.CRITERIA, matrice)
+        if not ahp.is_consistent:
+            raise ValueError(f"Jugements AHP incohérents (CR = {ahp.cr:.3f} ≥ 0.10).")
+        self.ahp, self.poids = ahp, ahp.weights
+        return self
 
     # =================================================================== apprentissage & calibrage
     def fit(self, feats: pd.DataFrame, y: pd.Series) -> "Coordinateur":

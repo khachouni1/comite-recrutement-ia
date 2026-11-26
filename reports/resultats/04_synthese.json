@@ -1,80 +1,113 @@
 {
   "ahp": {
     "poids": {
-      "score_technique": 0.2423,
-      "score_experience": 0.1369,
-      "score_formation": 0.0534,
-      "score_soft_skills": 0.0829,
-      "score_adequation": 0.2423,
-      "score_predictif": 0.2423
+      "score_technique": 0.1372,
+      "score_experience": 0.0796,
+      "score_formation": 0.0356,
+      "score_soft_skills": 0.0515,
+      "score_adequation": 0.1372,
+      "score_predictif": 0.5589
     },
-    "lambda_max": 6.0368,
-    "CI": 0.0074,
-    "CR": 0.0059,
+    "lambda_max": 6.139,
+    "CI": 0.0278,
+    "CR": 0.0224,
     "coherent": true
   },
+  "ahp_p_retenu": 5,
+  "ahp_choix_validation": [
+    {
+      "p": 1,
+      "CR": 0.0059,
+      "poids_predictif": 0.242,
+      "AUC Val": 0.6894
+    },
+    {
+      "p": 2,
+      "CR": 0.0059,
+      "poids_predictif": 0.39,
+      "AUC Val": 0.7355
+    },
+    {
+      "p": 3,
+      "CR": 0.0096,
+      "poids_predictif": 0.478,
+      "AUC Val": 0.7507
+    },
+    {
+      "p": 4,
+      "CR": 0.016,
+      "poids_predictif": 0.527,
+      "AUC Val": 0.7557
+    },
+    {
+      "p": 5,
+      "CR": 0.0224,
+      "poids_predictif": 0.559,
+      "AUC Val": 0.7578
+    }
+  ],
   "calibrage": {
-    "seuil_recommande": 44.22972231610339,
-    "seuil_non_retenu": 39.3862194185071,
-    "part_recommandes": 0.369727047146402,
-    "precision_recommandes": 0.7013422818791947,
-    "part_non_retenus": 0.49007444168734493,
-    "precision_non_retenus": 0.6506329113924051
+    "seuil_recommande": 35.23885305783333,
+    "seuil_non_retenu": 35.23885305783333,
+    "part_recommandes": 0.4801488833746898,
+    "precision_recommandes": 0.7028423772609819,
+    "part_non_retenus": 0.5198511166253101,
+    "precision_non_retenus": 0.6706443914081146
   },
   "seuils_veto": {
-    "score_technique": 33.427532023880914,
-    "score_adequation": 35.082596295307525
+    "score_technique": 8.333333333333334,
+    "score_adequation": 14.179241810820756
   },
   "contrefactuel_ecart_max": 0.0,
   "evaluation": {
     "TOPSIS (comité)": {
-      "AUC adéquat vs non": 0.6922,
-      "AUC adapté vs reste": 0.6647,
-      "Spearman": 0.3369,
-      "NDCG@5 par offre": 0.668,
-      "Précision top-3 par offre": 0.2802
+      "AUC adéquat vs non": 0.7174,
+      "AUC adapté vs reste": 0.6976,
+      "Spearman": 0.3884,
+      "NDCG@5 par offre": 0.6597,
+      "Précision top-3 par offre": 0.2899
     },
     "WSM (baseline)": {
-      "AUC adéquat vs non": 0.6804,
-      "AUC adapté vs reste": 0.6486,
-      "Spearman": 0.3124,
-      "NDCG@5 par offre": 0.6434,
-      "Précision top-3 par offre": 0.2657
+      "AUC adéquat vs non": 0.7019,
+      "AUC adapté vs reste": 0.6757,
+      "Spearman": 0.3556,
+      "NDCG@5 par offre": 0.6661,
+      "Précision top-3 par offre": 0.2947
     },
     "Compétences techniques seul": {
-      "AUC adéquat vs non": 0.5946,
-      "AUC adapté vs reste": 0.5387,
-      "Spearman": 0.1386,
-      "NDCG@5 par offre": 0.5809,
-      "Précision top-3 par offre": 0.2174
+      "AUC adéquat vs non": 0.5663,
+      "AUC adapté vs reste": 0.5088,
+      "Spearman": 0.0855,
+      "NDCG@5 par offre": 0.5699,
+      "Précision top-3 par offre": 0.1836
     },
     "Expérience seul": {
-      "AUC adéquat vs non": 0.5258,
-      "AUC adapté vs reste": 0.4869,
-      "Spearman": 0.0226,
-      "NDCG@5 par offre": 0.4984,
-      "Précision top-3 par offre": 0.0966
+      "AUC adéquat vs non": 0.5269,
+      "AUC adapté vs reste": 0.5157,
+      "Spearman": 0.0435,
+      "NDCG@5 par offre": 0.4296,
+      "Précision top-3 par offre": 0.0242
     },
     "Formation seul": {
-      "AUC adéquat vs non": 0.5231,
-      "AUC adapté vs reste": 0.54,
-      "Spearman": 0.054,
-      "NDCG@5 par offre": 0.4694,
-      "Précision top-3 par offre": 0.1304
+      "AUC adéquat vs non": 0.4686,
+      "AUC adapté vs reste": 0.4668,
+      "Spearman": -0.0599,
+      "NDCG@5 par offre": 0.4813,
+      "Précision top-3 par offre": 0.0386
     },
     "Soft skills seul": {
-      "AUC adéquat vs non": 0.5289,
-      "AUC adapté vs reste": 0.5458,
-      "Spearman": 0.0642,
-      "NDCG@5 par offre": 0.4828,
-      "Précision top-3 par offre": 0.1932
+      "AUC adéquat vs non": 0.4967,
+      "AUC adapté vs reste": 0.4795,
+      "Spearman": -0.0174,
+      "NDCG@5 par offre": 0.4884,
+      "Précision top-3 par offre": 0.1063
     },
     "Adéquation au poste seul": {
-      "AUC adéquat vs non": 0.6189,
-      "AUC adapté vs reste": 0.5957,
-      "Spearman": 0.2044,
-      "NDCG@5 par offre": 0.5976,
-      "Précision top-3 par offre": 0.2415
+      "AUC adéquat vs non": 0.6144,
+      "AUC adapté vs reste": 0.5857,
+      "Spearman": 0.1926,
+      "NDCG@5 par offre": 0.599,
+      "Précision top-3 par offre": 0.2319
     },
     "Avis prédictif (ML) seul": {
       "AUC adéquat vs non": 0.7269,

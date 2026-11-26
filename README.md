@@ -47,25 +47,29 @@ big data…). L'accord entre K-Means et la CAH est de 0,65 (ARI).
 | Régression softmax (baseline), 17 variables explicables | 0,595 | 0,633 | 0,395 |
 | **XGBoost, variables explicables + interactions d'embeddings** | **0,688** | **0,729** | **0,428** |
 
-**Comité multi-agents (6 critères, AHP CR = 0,006)**
+**Comité multi-agents (6 critères, AHP CR = 0,022)**
 
 | Méthode | AUC adéquat vs non | NDCG@5 par offre |
 |---|---|---|
-| **TOPSIS (comité)** | **0,692** | **0,668** |
-| WSM (baseline MCDM) | 0,680 | 0,643 |
-| Meilleur expert explicable seul (adéquation) | 0,619 | 0,598 |
+| **TOPSIS (comité)** | **0,717** | 0,660 |
+| WSM (baseline MCDM) | 0,702 | **0,666** |
+| Meilleur expert explicable seul (adéquation) | 0,614 | 0,599 |
 | Avis prédictif ML seul | 0,727 | 0,644 |
 
-- **TOPSIS bat la baseline WSM**, et le comité fait mieux que chacun des 5 experts explicables pris seul.
-- **Pour classer les candidats d'une même offre** (ce que fait un recruteur), le comité est le meilleur (NDCG@5).
-- **Les décisions sont graduées** : parmi les « Recommandés », 71 % sont réellement adéquats ; parmi les « Écartés
-  (véto) », 72 % ne sont pas adaptés.
+- **TOPSIS bat la baseline WSM** sur l'AUC (WSM reste légèrement devant sur le NDCG@5), et le comité fait nettement
+  mieux que chacun des 5 experts explicables pris seul.
+- **Pour classer les candidats d'une même offre** (NDCG@5), le comité fait mieux que l'avis prédictif ML seul.
+- **Les poids AHP** : les jugements entre critères explicables sont fixés par le comité ; seule l'importance de l'avis
+  prédictif (p, de 1 à 5) est choisie sur la **Validation**. p = 5 est retenu : l'avis prédictif pèse 56 %, chaque
+  expert explicable entre 4 % et 14 %.
+- **Les décisions sont graduées** : parmi les « Recommandés », 70 % sont réellement adéquats ; parmi les « Non retenus »,
+  61 % ne sont pas adaptés, et 64 % parmi les « Écartés (véto) ».
 - **Éthique** : 30 tests contrefactuels sur 30 réussis. Ajouter un genre, un âge ou une situation familiale au CV ne
   change aucune note.
 
 **Lecture honnête** : prédire l'adéquation d'un CV à une offre reste difficile sur ce jeu de données. Les classes
 « potentiel » et « adapté » sont très proches, ce qui donne une F1 macro d'environ 0,43. Le système est un **outil
-d'aide** : il trie et argumente, et la décision finale revient à un humain (zone « À examiner »).
+d'aide** : il trie et argumente, et la décision finale revient à un humain (« À examiner » en cas de désaccord ou de dossier atypique).
 
 ## Installation et exécution
 
@@ -107,9 +111,9 @@ Projet_ML_Sujet11/
 
 1. **Pas de fuite de données** : un même CV apparaît dans plusieurs paires, donc le découpage et la validation croisée sont faits **par offre**. Le Test ne contient que des postes jamais vus, comme sur le site.
 2. **Rôle de chaque jeu** : Train sert à apprendre, Validation à choisir (modèle, seuils de décision), Test à mesurer une seule fois.
-3. **Des agents explicables qui apprennent** : chaque agent extrait des éléments lisibles (compétences trouvées et manquantes, années exigées et détectées…) et apprend sur les données comment les noter.
+3. **Des agents qui notent ce que leur critère mesure** : chaque expert extrait des éléments lisibles (compétences trouvées et manquantes, années exigées et détectées…) et les note avec un barème explicable ; sa confiance dépend de l'information disponible. Une première version faisait apprendre à chaque expert à prédire l'étiquette : comme le diplôme et les soft skills n'ont aucun lien avec l'étiquette dans ces données (Kruskal-Wallis), ces agents donnaient ~50/100 à tout le monde. Le poids prédictif de chaque critère est désormais porté par l'AHP et par l'agent prédictif.
 4. **Équité par construction** : le CV est anonymisé avant l'évaluation, et l'agent Éthique le vérifie par un test contrefactuel (ajout d'un genre, d'un âge ou d'une situation familiale → les notes ne bougent pas).
-5. **Humain dans la boucle** : en cas de zone grise, de désaccord avec l'agent prédictif ou de dossier atypique, la décision est « À examiner ».
+5. **Humain dans la boucle** : en cas de zone grise, de désaccord avec l'agent prédictif ou de dossier atypique, la décision est « À examiner ». Avec les poids retenus, les deux seuils calibrés sur la Validation coïncident : la zone grise disparaît et « À examiner » ne vient plus que des désaccords et des anomalies (2 % des dossiers du Test).
 
 ## Limites
 
@@ -121,6 +125,9 @@ Projet_ML_Sujet11/
   choisi sur l'AUC en validation croisée groupée (238 offres), et la Validation sert de contrôle. Ce critère a été fixé
   après une première exécution, et un essai exploratoire des interactions d'embeddings avait été mesuré sur le Test :
   c'est une petite entorse au protocole, signalée par transparence.
+- **Poids dominés par le ML** : le choix de p sur la Validation donne 56 % du poids à l'avis prédictif ; p = 5 est
+  la borne de la grille testée (AUC Val 0,756 pour p = 4, 0,758 pour p = 5). Le comité reste explicable critère par
+  critère, mais son score dépend surtout de l'agent ML.
 - **Surapprentissage** : XGBoost atteint une AUC de 1,00 sur ses données d'entraînement contre 0,68 en validation
   croisée. La généralisation reste stable, mais une régularisation plus forte serait une piste d'amélioration.
 
